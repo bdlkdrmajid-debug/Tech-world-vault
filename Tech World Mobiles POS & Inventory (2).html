@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tech World Mobiles — POS, Inventory & Kumbukumbu</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- html2canvas for downloadable PNG receipts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    /* Custom scrollbar for dark sleek theme */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @media print {
+      body * { visibility: hidden; }
+      #printable-receipt, #printable-receipt * { visibility: visible; }
+      #printable-receipt {
+        position: absolute; left: 0; top: 0; width: 100%;
+        background: #ffffff !important; color: #000000 !important;
+        box-shadow: none !important; margin: 0 !important; padding: 20px !important;
+      }
+      .no-print { display: none !important; }
+    }
+    .pin-dot { transition: all 0.15s ease; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden">
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== FRONT LOGIN SCREEN (USERNAME & PASSWORD) ==================== -->
+  <div id="lock-screen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <i class="fa-solid fa-mobile-screen-button text-3xl text-white"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Tech World Mobiles</h1>
+        <p class="text-xs text-slate-400 mt-1">Dar es Salaam • Secure Business POS</p>
+        <p id="lock-clock" class="text-xs text-emerald-400 font-medium mt-2"></p>
+      </div>
+
+      <form action="javascript:void(0);" onsubmit="handleLogin(event); return false;" class="space-y-4">
+        <div>
+          <label for="login-username" class="block text-xs font-medium text-slate-300 mb-1.5">Username</label>
+          <div class="relative">
+            <i class="fa-solid fa-user absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+            <input id="login-username" type="text" autocomplete="username" placeholder="Enter username"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter password"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="button" onclick="togglePasswordVisibility('login-password', 'login-eye-icon')"
+              class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200 p-0.5" title="Show/Hide Password">
+              <i id="login-eye-icon" class="fa-solid fa-eye text-sm"></i>
+            </button>
+          </div>
+        </div>
+
+        <p id="lock-error" class="text-center text-xs text-rose-400 min-h-[16px] font-medium"></p>
+
+        <button type="button" onclick="handleLogin(event)"
+          class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white py-3 rounded-xl text-sm font-bold shadow-lg shadow-emerald-600/20 active:scale-[0.99] transition">
+          <i class="fa-solid fa-right-to-bracket mr-1.5"></i> Sign In
+        </button>
+      </form>
+
+      <div id="pin-hint" class="mt-5 pt-4 border-t border-slate-800 text-center text-[11px] text-slate-500">
+        <p><i class="fa-solid fa-shield-halved text-emerald-500 mr-1"></i> Protected System • Authorized Staff Only</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col lg:flex-row">
+
+    <!-- DESKTOP SIDEBAR -->
+    <aside class="hidden lg:flex flex-col w-64 bg-slate-900 border-r border-slate-800 p-4 sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-mobile-screen-button text-white text-lg"></i>
+        </div>
+        <div>
+          <h2 class="font-bold text-sm text-white leading-tight">Tech World Mobiles</h2>
+          <p class="text-[11px] text-slate-400">Dar es Salaam • TZS</p>
+        </div>
+      </div>
+
+      <nav class="flex-1 space-y-1.5" id="desktop-nav">
+        <button data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-chart-pie w-5 text-center"></i> Dashboard
+        </button>
+        <button data-tab="pos" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-cash-register w-5 text-center"></i> New Sale (POS)
+        </button>
+        <button data-tab="stock" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-boxes-stacked w-5 text-center"></i> Stock (IMEI)
+        </button>
+        <button data-tab="history" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i> Kumbukumbu
+        </button>
+        <button data-tab="debts" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-hand-holding-dollar w-5 text-center"></i> Debts (Madeni)
+          <span id="sidebar-debt-badge" class="ml-auto bg-rose-500/20 text-rose-400 text-[10px] font-bold px-2 py-0.5 rounded-full hidden">0</span>
+        </button>
+        <button data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <i class="fa-solid fa-gear w-5 text-center"></i> Settings & Staff
+        </button>
+      </nav>
+
+      <div class="pt-4 border-t border-slate-800 space-y-2">
+        <div class="flex items-center justify-between px-2 text-[11px]">
+          <span class="text-slate-400 flex items-center gap-1.5">
+            <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="sync-status">Cloud Synced</span>
+          </span>
+          <span id="active-user-badge" class="text-emerald-400 font-semibold">Admin</span>
+        </div>
+        <button onclick="lockApp()" class="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 rounded-xl text-xs font-semibold transition">
+          <i class="fa-solid fa-right-from-bracket"></i> Logout / Lock
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
+      <!-- TOP HEADER BAR -->
+      <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-mobile-screen-button text-white text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-base sm:text-lg font-bold text-white truncate">Dashboard</h1>
+            <p id="live-clock" class="text-[11px] text-emerald-400 font-medium truncate">Loading date & time...</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="hidden sm:flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl text-xs">
+            <i class="fa-solid fa-user-circle text-emerald-400"></i>
+            <span id="header-user-name" class="font-semibold text-white">Admin</span>
+            <span id="header-user-role" class="text-[10px] bg-emerald-500/15 text-emerald-400 font-bold px-1.5 py-0.5 rounded">Owner</span>
+          </div>
+          <button onclick="exportBackupJSON()" title="Backup All Kumbukumbu (JSON)" class="hidden sm:inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+            <i class="fa-solid fa-cloud-arrow-down text-emerald-400"></i> Backup
+          </button>
+          <button onclick="lockApp()" title="Logout / Lock App" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+            <i class="fa-solid fa-right-from-bracket text-rose-400"></i>
+            <span class="hidden md:inline">Logout</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB CONTAINERS -->
+      <main class="p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+
+        <!-- ==================== TAB 1: DASHBOARD ==================== -->
+        <section id="tab-dashboard" class="tab-content space-y-6">
+          <!-- Date Filter Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-calendar-day text-emerald-400"></i>
+              <span class="text-xs sm:text-sm font-medium text-slate-300">Filter Summary:</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="date" id="dashboard-date-filter" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button onclick="setDashboardToday()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition">Today</button>
+              <button onclick="setDashboardAllTime()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold transition">All Time</button>
+            </div>
+          </div>
+
+          <!-- Summary Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p id="stat-sales-label" class="text-xs text-slate-400 font-medium">Today's Sales</p>
+                <h3 id="stat-sales" class="text-xl sm:text-2xl font-extrabold text-white mt-1">TZS 0</h3>
+                <p id="stat-sales-count" class="text-[11px] text-emerald-400 mt-1">0 phones sold</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-money-bill-trend-up"></i>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p id="stat-profit-label" class="text-xs text-slate-400 font-medium">Today's Profit</p>
+                <h3 id="stat-profit" class="text-xl sm:text-2xl font-extrabold text-emerald-400 mt-1">TZS 0</h3>
+                <p id="stat-profit-sub" class="text-[11px] text-slate-400 mt-1">Selling − Buying Price</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-teal-500/15 text-teal-400 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-sack-dollar"></i>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 font-medium">In Stock Value</p>
+                <h3 id="stat-stock-value" class="text-xl sm:text-2xl font-extrabold text-blue-400 mt-1">TZS 0</h3>
+                <p id="stat-stock-units" class="text-[11px] text-slate-400 mt-1">0 phones available</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-blue-500/15 text-blue-400 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-mobile-screen"></i>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p class="text-xs text-slate-400 font-medium">Outstanding Debts (Madeni)</p>
+                <h3 id="stat-debts" class="text-xl sm:text-2xl font-extrabold text-rose-400 mt-1">TZS 0</h3>
+                <p id="stat-debts-count" class="text-[11px] text-rose-300 mt-1">0 unpaid accounts</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Actions & Staff Performance -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  <i class="fa-solid fa-users text-emerald-400"></i> Staff Sales Performance
+                </h3>
+                <span class="text-[11px] text-slate-400">Who sold what</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="text-slate-400 border-b border-slate-800">
+                      <th class="pb-2 font-semibold">Salesperson</th>
+                      <th class="pb-2 font-semibold text-center">Units</th>
+                      <th class="pb-2 font-semibold text-right">Total Sales</th>
+                      <th id="th-staff-profit" class="pb-2 font-semibold text-right">Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody id="staff-performance-body" class="divide-y divide-slate-800/60">
+                    <tr><td colspan="4" class="py-4 text-center text-slate-500">No sales recorded for this period.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white mb-3">Quick Actions</h3>
+                <div class="space-y-2.5">
+                  <button onclick="switchTab('pos')" class="w-full flex items-center justify-between bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 rounded-xl text-sm font-semibold transition">
+                    <span><i class="fa-solid fa-plus-circle mr-2"></i>Record New Sale</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                  </button>
+                  <button onclick="switchTab('stock'); openAddPhoneModal()" class="w-full flex items-center justify-between bg-blue-600 hover:bg-blue-500 text-white px-4 py-3 rounded-xl text-sm font-semibold transition">
+                    <span><i class="fa-solid fa-barcode mr-2"></i>Add Phone to Stock</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                  </button>
+                  <button onclick="switchTab('debts')" class="w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 text-slate-100 px-4 py-3 rounded-xl text-sm font-semibold transition">
+                    <span><i class="fa-solid fa-hand-holding-dollar mr-2 text-rose-400"></i>Collect Debt (Deni)</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-4 text-center">All records (Kumbukumbu) auto-saved permanently.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 2: NEW SALE (POS) ==================== -->
+        <section id="tab-pos" class="tab-content hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Left: Select Phone & Details -->
+            <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                  <i class="fa-solid fa-cash-register text-emerald-400"></i> New Sale (POS)
+                </h2>
+                <span class="text-xs text-slate-400">Select phone by IMEI or model</span>
+              </div>
+
+              <!-- Search / Pick IMEI -->
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Search Available Stock (IMEI / Model)</label>
+                <div class="relative">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+                  <input id="pos-stock-search" type="text" placeholder="Type IMEI number or phone model (e.g. iPhone 13)..."
+                    class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    oninput="renderPosStockDropdown()" />
+                </div>
+                <div id="pos-stock-results" class="mt-2 max-h-48 overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl divide-y divide-slate-800/70"></div>
+              </div>
+
+              <!-- Selected Phone Banner -->
+              <div id="pos-selected-phone-card" class="hidden bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-3.5">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p class="text-xs text-emerald-400 font-semibold uppercase tracking-wide">Selected Phone</p>
+                    <h3 id="pos-sel-model" class="text-base font-bold text-white"></h3>
+                    <p class="text-xs text-slate-300 mt-0.5">IMEI: <span id="pos-sel-imei" class="font-mono font-bold text-emerald-300"></span> • <span id="pos-sel-specs"></span></p>
+                    <p class="text-xs text-slate-400 mt-0.5">Buying Cost: <span id="pos-sel-cost" class="text-white font-semibold"></span></p>
+                  </div>
+                  <button onclick="clearPosSelection()" class="text-xs text-rose-400 hover:text-rose-300 font-semibold">Change</button>
+                </div>
+              </div>
+
+              <!-- iPhone Condition Flags Verification -->
+              <div id="pos-apple-flags-box" class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5">
+                <p class="text-xs font-semibold text-slate-300 mb-2.5 flex items-center gap-1.5">
+                  <i class="fa-brands fa-apple text-slate-200"></i> Verify iPhone Condition Messages (Shown on Receipt)
+                </p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <label class="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 cursor-pointer text-xs">
+                    <input type="checkbox" id="pos-flag-bm" class="rounded text-emerald-500 focus:ring-0" />
+                    <span><strong class="text-amber-400">BM</strong> Battery Msg</span>
+                  </label>
+                  <label class="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 cursor-pointer text-xs">
+                    <input type="checkbox" id="pos-flag-dm" class="rounded text-emerald-500 focus:ring-0" />
+                    <span><strong class="text-amber-400">DM</strong> Display Msg</span>
+                  </label>
+                  <label class="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 cursor-pointer text-xs">
+                    <input type="checkbox" id="pos-flag-cm" class="rounded text-emerald-500 focus:ring-0" />
+                    <span><strong class="text-amber-400">CM</strong> Camera Msg</span>
+                  </label>
+                  <label class="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 cursor-pointer text-xs">
+                    <input type="checkbox" id="pos-flag-fid" class="rounded text-emerald-500 focus:ring-0" />
+                    <span><strong class="text-rose-400">FID</strong> Face ID Issue</span>
+                  </label>
+                </div>
+                <input id="pos-condition-notes" type="text" placeholder="Extra condition notes / warranty remarks (optional)"
+                  class="w-full mt-2.5 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+
+              <!-- Customer & Staff Info -->
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-300 mb-1">Customer Name *</label>
+                  <input id="pos-customer-name" type="text" placeholder="e.g. Juma Hassan"
+                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-300 mb-1">Customer Phone *</label>
+                  <input id="pos-customer-phone" type="tel" placeholder="e.g. 0712 345 678"
+                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-300 mb-1">Sold By (Staff) *</label>
+                  <select id="pos-staff-select" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Checkout & Profit Calculation -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+              <div class="space-y-4">
+                <h3 class="text-sm font-bold text-white border-b border-slate-800 pb-2">Payment & Profit</h3>
+
+                <div>
+                  <label class="block text-xs font-medium text-slate-300 mb-1">Selling Price (TZS) *</label>
+                  <input id="pos-selling-price" type="number" min="0" placeholder="0" oninput="updatePosCalculations()"
+                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-lg font-bold text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+
+                <!-- Payment Status Toggle -->
+                <div>
+                  <label class="block text-xs font-medium text-slate-300 mb-1.5">Payment Status</label>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="btn-pay-full" onclick="setPaymentMode('full')" class="py-2 rounded-xl text-xs font-bold border border-emerald-500 bg-emerald-600 text-white transition">Paid in Full</button>
+                    <button type="button" id="btn-pay-debt" onclick="setPaymentMode('debt')" class="py-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300 transition">Debt (Deni)</button>
+                  </div>
+                </div>
+
+                <div id="pos-partial-wrap" class="hidden">
+                  <label class="block text-xs font-medium text-slate-300 mb-1">Amount Paid Now (TZS)</label>
+                  <input id="pos-amount-paid" type="number" min="0" placeholder="0" oninput="updatePosCalculations()"
+                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-base font-bold text-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                </div>
+
+                <!-- Live Summary Box -->
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 space-y-2 text-xs">
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">Buying Cost:</span>
+                    <span id="pos-calc-cost" class="font-semibold text-slate-200">TZS 0</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">Selling Price:</span>
+                    <span id="pos-calc-sell" class="font-semibold text-white">TZS 0</span>
+                  </div>
+                  <div class="flex justify-between pt-2 border-t border-slate-800">
+                    <span class="text-slate-300 font-semibold">Estimated Profit:</span>
+                    <span id="pos-calc-profit" class="font-extrabold text-emerald-400 text-sm">TZS 0</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-300 font-semibold">Remaining Debt:</span>
+                    <span id="pos-calc-balance" class="font-extrabold text-rose-400 text-sm">TZS 0</span>
+                  </div>
+                </div>
+              </div>
+
+              <button onclick="completeSale()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white py-3.5 rounded-2xl text-sm font-extrabold shadow-lg shadow-emerald-600/20 active:scale-[0.99] transition">
+                <i class="fa-solid fa-check-circle mr-1.5"></i> Complete Sale & Generate Receipt
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 3: STOCK & INVENTORY (IMEI) ==================== -->
+        <section id="tab-stock" class="tab-content hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-white">Phone Stock & IMEI Inventory</h2>
+              <p class="text-xs text-slate-400">Track every phone by unique IMEI number & BM/DM/CM/FID flags</p>
+            </div>
+            <button onclick="openAddPhoneModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition">
+              <i class="fa-solid fa-plus"></i> Add New Phone
+            </button>
+          </div>
+
+          <div class="flex flex-wrap gap-3">
+            <div class="relative flex-1 min-w-[200px]">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+              <input id="stock-search-input" type="text" placeholder="Search by IMEI, brand, or model..." oninput="renderStockTable()"
+                class="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <select id="stock-status-filter" onchange="renderStockTable()" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none">
+              <option value="all">All Status</option>
+              <option value="In Stock">In Stock Only</option>
+              <option value="Sold">Sold Only</option>
+            </select>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3 font-semibold">Phone / Specs</th>
+                    <th class="px-4 py-3 font-semibold">Condition</th>
+                    <th class="px-4 py-3 font-semibold">IMEI Number</th>
+                    <th class="px-4 py-3 font-semibold">Status</th>
+                    <th class="px-4 py-3 font-semibold text-right">Exp. Sell</th>
+                    <th class="px-4 py-3 font-semibold text-center">Remarks</th>
+                    <th class="px-4 py-3 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="stock-table-body" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 4: SALES HISTORY (KUMBUKUMBU) ==================== -->
+        <section id="tab-history" class="tab-content hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-white">Kumbukumbu (Sales History)</h2>
+              <p class="text-xs text-slate-400">Unlimited permanent record of all sales, profits & receipts</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="exportBackupCSV()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs font-semibold transition">
+                <i class="fa-solid fa-file-csv text-emerald-400 mr-1"></i> Export CSV
+              </button>
+              <button onclick="exportBackupJSON()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs font-semibold transition">
+                <i class="fa-solid fa-download text-blue-400 mr-1"></i> JSON Backup
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3">
+            <div class="relative flex-1 min-w-[200px]">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+              <input id="history-search-input" type="text" placeholder="Search IMEI, customer, receipt #, or staff..." oninput="renderHistoryTable()"
+                class="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <input id="history-date-filter" type="date" onchange="renderHistoryTable()" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none" />
+            <button onclick="document.getElementById('history-date-filter').value=''; renderHistoryTable()" class="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-xl text-xs font-semibold">All Dates</button>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3 font-semibold">Receipt / Date</th>
+                    <th class="px-4 py-3 font-semibold">Phone & IMEI</th>
+                    <th class="px-4 py-3 font-semibold">Customer</th>
+                    <th class="px-4 py-3 font-semibold">Sold By</th>
+                    <th class="px-4 py-3 font-semibold text-right">Total</th>
+                    <th id="th-history-profit" class="px-4 py-3 font-semibold text-right">Profit</th>
+                    <th class="px-4 py-3 font-semibold text-center">Status</th>
+                    <th class="px-4 py-3 font-semibold text-right">Receipt / Action</th>
+                  </tr>
+                </thead>
+                <tbody id="history-table-body" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 5: DEBTS (MADENI) ==================== -->
+        <section id="tab-debts" class="tab-content hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-white">Debts Tracker (Madeni)</h2>
+              <p class="text-xs text-slate-400">Record partial or full repayments from customers</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="debtFilter='unpaid'; renderDebtsTable()" id="btn-debt-unpaid" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white">Unpaid / Partial</button>
+              <button onclick="debtFilter='settled'; renderDebtsTable()" id="btn-debt-settled" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300">Settled</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/60 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="px-4 py-3 font-semibold">Customer</th>
+                    <th class="px-4 py-3 font-semibold">Phone & IMEI</th>
+                    <th class="px-4 py-3 font-semibold">Date / Staff</th>
+                    <th class="px-4 py-3 font-semibold text-right">Total Price</th>
+                    <th class="px-4 py-3 font-semibold text-right">Paid</th>
+                    <th class="px-4 py-3 font-semibold text-right">Remaining</th>
+                    <th class="px-4 py-3 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="debts-table-body" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 6: SETTINGS & STAFF ==================== -->
+        <section id="tab-settings" class="tab-content hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Shop Details -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-store text-emerald-400"></i> Shop Details (Printed on Receipts)</h3>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Shop Name</label>
+                <input id="set-shop-name" type="text" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Shop Phone Number(s)</label>
+                <input id="set-shop-phone" type="text" placeholder="e.g. +255 712 345 678" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Location / Address</label>
+                <input id="set-shop-address" type="text" placeholder="e.g. Kariakoo / Ukonga, Dar es Salaam" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Receipt Footer / Warranty Note</label>
+                <textarea id="set-shop-footer" rows="2" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></textarea>
+              </div>
+              <button onclick="saveShopSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">Save Shop Details</button>
+            </div>
+            <!-- Security Password & Staff Accounts -->
+            <div class="space-y-5">
+              <!-- Change Password -->
+              <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-amber-400"></i> Change My Password</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Current Password</label>
+                    <input id="set-old-password" type="password" placeholder="Current password" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">New Password (min 4 chars)</label>
+                    <input id="set-new-password" type="password" placeholder="New password" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+                  </div>
+                </div>
+                <button onclick="changeCurrentPassword()" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">Update Password</button>
+              </div>
+
+              <!-- Staff Accounts List -->
+              <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-users text-blue-400"></i> Staff Accounts &amp; Roles</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input id="new-staff-name" type="text" placeholder="Full Name (e.g. Asha)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input id="new-staff-username" type="text" placeholder="Username (e.g. asha)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                  <input id="new-staff-password" type="password" placeholder="Password" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                  <select id="new-staff-role" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    <option value="Salesperson">Salesperson</option>
+                    <option value="Admin">Admin / Owner</option>
+                  </select>
+                </div>
+                <button onclick="addStaffMember()" class="w-full bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">
+                  <i class="fa-solid fa-user-plus mr-1"></i> Add Staff Account
+                </button>
+                <div id="staff-list-container" class="space-y-1.5 max-h-48 overflow-y-auto pt-1"></div>
+              </div>
+            </div>
+
+            <!-- Multi-Device Cloud Sync Setup -->
+            <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  <i class="fa-solid fa-cloud text-emerald-400"></i> Multi-Device Cloud Sync (Same Data Everywhere)
+                </h3>
+                <span id="settings-sync-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400">Checking...</span>
+              </div>
+              <p class="text-xs text-slate-400">
+                Paste your shared cloud config JSON below on each device (or embed it once inside the file before uploading online). When stock is added, sold, or returned on one device, all connected devices update automatically.
+              </p>
+              <textarea id="set-cloud-config" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="saveCustomCloudConfig()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold transition">
+                  <i class="fa-solid fa-plug mr-1"></i> Connect &amp; Sync This Device
+                </button>
+                <button onclick="clearCustomCloudConfig()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-xs font-bold transition">
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- MOBILE BOTTOM NAVIGATION -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur border-t border-slate-800 grid grid-cols-6 py-1.5 px-1">
+      <button data-tab="dashboard" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-chart-pie text-base"></i><span>Home</span>
+      </button>
+      <button data-tab="pos" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-cash-register text-base"></i><span>Sale</span>
+      </button>
+      <button data-tab="stock" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-boxes-stacked text-base"></i><span>Stock</span>
+      </button>
+      <button data-tab="history" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-clock-rotate-left text-base"></i><span>Records</span>
+      </button>
+      <button data-tab="debts" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-hand-holding-dollar text-base"></i><span>Debts</span>
+      </button>
+      <button data-tab="settings" class="mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium">
+        <i class="fa-solid fa-gear text-base"></i><span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL: ADD PHONE TO STOCK ==================== -->
+  <div id="add-phone-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Add Phone to Stock</h3>
+        <button onclick="closeAddPhoneModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Brand *</label>
+          <select id="add-brand" onchange="onBrandChange()" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+            <option value="">-- Select Brand --</option>
+            <option value="Apple">Apple (iPhone)</option>
+            <option value="Samsung">Samsung</option>
+            <option value="Google Pixel">Google Pixel</option>
+            <option value="Xiaomi">Xiaomi / Redmi</option>
+            <option value="Tecno">Tecno</option>
+            <option value="Infinix">Infinix</option>
+            <option value="Oppo">Oppo</option>
+            <option value="Vivo">Vivo</option>
+            <option value="Huawei">Huawei</option>
+            <option value="OnePlus">OnePlus</option>
+            <option value="Realme">Realme</option>
+            <option value="Nokia">Nokia</option>
+            <option value="Sony">Sony</option>
+            <option value="Motorola">Motorola</option>
+            <option value="Itel">Itel</option>
+            <option value="Honor">Honor</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Model *</label>
+          <input id="add-model" type="text" placeholder="e.g. iPhone 13 Pro" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">IMEI Number (Unique) *</label>
+          <input id="add-imei" type="text" placeholder="15-digit IMEI number" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-emerald-300" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Storage</label>
+          <input id="add-storage" type="text" placeholder="e.g. 256GB" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Color</label>
+          <input id="add-color" type="text" placeholder="e.g. Sierra Blue" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Condition *</label>
+          <select id="add-condition" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+            <option value="Boxed">Boxed (New)</option>
+            <option value="Used [DXB]">Used [DXB]</option>
+          </select>
+        </div>
+        <div id="add-battery-wrap" class="hidden">
+          <label class="block text-xs text-slate-400 mb-1">Battery Health (BH %)</label>
+          <input id="add-battery" type="number" min="0" max="100" placeholder="e.g. 92" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Expected Selling Price (TZS)</label>
+          <input id="add-sell-price" type="number" min="0" placeholder="0" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div id="add-apple-flags-box" class="hidden bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+        <p class="text-xs font-semibold text-slate-300 mb-2">iPhone Condition Messages (Apple Only — Check if present)</p>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2 bg-slate-800/70 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" id="add-flag-bm" /> <span><strong class="text-amber-400">BM</strong> Battery Msg</span></label>
+          <label class="flex items-center gap-2 bg-slate-800/70 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" id="add-flag-dm" /> <span><strong class="text-amber-400">DM</strong> Display Msg</span></label>
+          <label class="flex items-center gap-2 bg-slate-800/70 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" id="add-flag-cm" /> <span><strong class="text-amber-400">CM</strong> Camera Msg</span></label>
+          <label class="flex items-center gap-2 bg-slate-800/70 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" id="add-flag-fid" /> <span><strong class="text-rose-400">FID</strong> Face ID Issue</span></label>
+        </div>
+      </div>
+      <input id="add-notes" type="text" placeholder="Additional condition notes..." class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+
+      <button onclick="saveNewPhone()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl text-sm font-bold transition">Save Phone to Stock</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RECORD DEBT PAYMENT ==================== -->
+  <div id="debt-pay-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Record Debt Payment</h3>
+        <button onclick="closeDebtModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="debt-modal-info" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-1"></div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Amount Paying Now (TZS)</label>
+        <input id="debt-pay-amount" type="number" min="1" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-lg font-bold text-emerald-400" />
+      </div>
+      <button onclick="submitDebtPayment()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl text-sm font-bold transition">Confirm Payment</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RECEIPT VIEWER / DOWNLOAD ==================== -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[92vh] overflow-y-auto space-y-3">
+      <div id="printable-receipt" class="bg-white text-slate-900 rounded-2xl p-6 shadow-2xl">
+        <!-- Dynamically populated receipt -->
+      </div>
+      <div class="no-print grid grid-cols-3 gap-2">
+        <button onclick="downloadReceiptPNG()" class="bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-download"></i> Download
+        </button>
+        <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-print"></i> Print / PDF
+        </button>
+        <button onclick="closeReceiptModal()" class="bg-slate-800 hover:bg-slate-700 text-white py-2.5 rounded-xl text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FIREBASE & APP LOGIC ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, collection, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global Environment Variables
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'tech-world-mobiles-default';
+    const CLOUD_CFG_STORAGE_KEY = 'tech_world_mobiles_cloud_cfg_v1';
+    let db = null, auth = null, user = null;
+    let useCloud = false;
+
+    // App State
+    window.state = {
+      stock: [],
+      sales: [],
+      staff: [
+        { name: 'Admin', username: 'admin', password: 'techworld123', role: 'Admin' },
+        { name: 'Juma', username: 'juma', password: 'juma123', role: 'Salesperson' },
+        { name: 'Asha', username: 'asha', password: 'asha123', role: 'Salesperson' }
+      ],
+      settings: {
+        shopName: 'Tech World Mobiles',
+        phone: '+255 712 000 000',
+        address: 'Dar es Salaam, Tanzania',
+        footer: 'Thank you for shopping with Tech World Mobiles! Warranty covers software/hardware as agreed at purchase.',
+        passwordChanged: false
+      },
+      activeUser: 'Admin',
+      activeUserObj: null,
+      selectedPosPhoneId: null,
+      paymentMode: 'full',
+      debtFilter: 'unpaid',
+      activeDebtSaleId: null,
+      activeReceiptSale: null
+    };
+
+    // Format TZS currency
+    window.fmtTZS = (n) => 'TZS ' + Number(n || 0).toLocaleString('en-US');
+    window.todayISO = () => {
+      // Use Tanzania (EAT) date so daily sales match local day
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Dar_es_Salaam' });
+    };
+    window.isAdminUser = () => {
+      const u = window.state.activeUserObj;
+      return !u || u.role === 'Admin';
+    };
+    window.isAppleBrand = (b) => {
+      const v = (b || '').toLowerCase();
+      return v.includes('apple') || v.includes('iphone');
+    };
+    window.isPixelBrand = (b) => (b || '').toLowerCase().includes('pixel');
+    window.onBrandChange = () => {
+      const brand = document.getElementById('add-brand').value;
+      const isApple = window.isAppleBrand(brand);
+      const isPixel = window.isPixelBrand(brand);
+      document.getElementById('add-apple-flags-box').classList.toggle('hidden', !isApple);
+      document.getElementById('add-battery-wrap').classList.toggle('hidden', !(isApple || isPixel));
+      if (!isApple) {
+        ['add-flag-bm','add-flag-dm','add-flag-cm','add-flag-fid'].forEach(id => document.getElementById(id).checked = false);
+      }
+      if (!(isApple || isPixel)) {
+        document.getElementById('add-battery').value = '';
+      }
+    };
+
+    function updateLoginHint() {
+      const hint = document.getElementById('pin-hint');
+      if (hint) hint.style.display = window.state.settings.passwordChanged ? 'none' : 'block';
+    }
+
+    function updateHeaderUserDisplay() {
+      const u = window.state.activeUserObj || { name: window.state.activeUser || 'Admin', role: 'Admin' };
+      const sideBadge = document.getElementById('active-user-badge');
+      const headName = document.getElementById('header-user-name');
+      const headRole = document.getElementById('header-user-role');
+      if (sideBadge) sideBadge.textContent = `${u.name} (${u.role})`;
+      if (headName) headName.textContent = u.name;
+      if (headRole) headRole.textContent = u.role === 'Admin' ? 'Owner / Admin' : 'Salesperson';
+    }
+
+    window.handleLogin = (e) => {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const uname = (document.getElementById('login-username').value || '').trim().toLowerCase();
+      const pwd = document.getElementById('login-password').value || '';
+      const errEl = document.getElementById('lock-error');
+
+      if (!uname || !pwd) {
+        errEl.textContent = 'Please enter both username and password.';
+        return;
+      }
+
+      const account = window.state.staff.find(s => (s.username || '').toLowerCase() === uname && s.password === pwd);
+      if (!account) {
+        errEl.textContent = 'Invalid username or password. Please try again.';
+        return;
+      }
+
+      errEl.textContent = '';
+      window.state.activeUser = account.name;
+      window.state.activeUserObj = account;
+      updateHeaderUserDisplay();
+      document.getElementById('login-password').value = '';
+      document.getElementById('lock-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      renderAll();
+      showToast(`Welcome back, ${account.name}!`);
+    };
+
+    window.lockApp = () => {
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('lock-screen').classList.remove('hidden');
+      document.getElementById('login-password').value = '';
+      document.getElementById('lock-error').textContent = '';
+    };
+
+    // ==================== NAVIGATION ====================
+    const tabTitles = {
+      dashboard: 'Dashboard',
+      pos: 'New Sale (POS)',
+      stock: 'Stock & IMEI',
+      history: 'Kumbukumbu (History)',
+      debts: 'Debts (Madeni)',
+      settings: 'Settings & Staff'
+    };
+    window.switchTab = (tab) => {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      document.getElementById('page-title').textContent = tabTitles[tab] || tab;
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${active ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/70'}`;
+      });
+      document.querySelectorAll('.mob-nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `mob-nav-btn flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${active ? 'text-emerald-400' : 'text-slate-400'}`;
+      });
+    };
+    document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+    // ==================== LIVE CLOCK ====================
+    function updateClock() {
+      const now = new Date();
+      const tz = 'Africa/Dar_es_Salaam';
+      const str = now.toLocaleDateString('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) +
+        ' • ' + now.toLocaleTimeString('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const el1 = document.getElementById('live-clock');
+      const el2 = document.getElementById('lock-clock');
+      if (el1) el1.textContent = str;
+      if (el2) el2.textContent = str;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ==================== STAFF SELECTORS ====================
+    function renderStaffSelectors() {
+      const activeObj = window.state.activeUserObj;
+      const isAdmin = !activeObj || activeObj.role === 'Admin';
+
+      const posSel = document.getElementById('pos-staff-select');
+      if (posSel) {
+        posSel.innerHTML = window.state.staff.map(s =>
+          `<option value="${s.name}" ${s.name === window.state.activeUser ? 'selected' : ''}>${s.name} (${s.role})</option>`
+        ).join('');
+        // Automatically attribute sales to logged-in salesperson; Admin can still choose any staff
+        posSel.disabled = !isAdmin;
+      }
+
+      const list = document.getElementById('staff-list-container');
+      if (list) {
+        list.innerHTML = window.state.staff.map((s, idx) => `
+          <div class="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-xl text-xs">
+            <div>
+              <span class="font-semibold text-white">${s.name}</span>
+              <span class="text-slate-400 ml-1.5 font-mono text-[10px]">@${s.username}</span>
+              <span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${s.role === 'Admin' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400'}">${s.role}</span>
+            </div>
+            ${s.username !== 'admin' ? `<button onclick="removeStaff(${idx})" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-emerald-400">Owner</span>'}
+          </div>
+        `).join('');
+      }
+    }
+
+    // ==================== DASHBOARD ====================
+    window.setDashboardToday = () => {
+      document.getElementById('dashboard-date-filter').value = todayISO();
+      renderDashboard();
+    };
+    window.setDashboardAllTime = () => {
+      document.getElementById('dashboard-date-filter').value = '';
+      renderDashboard();
+    };
+    function renderDashboard() {
+      const filterDate = document.getElementById('dashboard-date-filter').value;
+      const isAdmin = window.isAdminUser();
+      const filteredSales = (filterDate ? window.state.sales.filter(s => (s.date || '').startsWith(filterDate)) : window.state.sales)
+        .filter(s => !s.returned && s.paymentStatus !== 'Returned');
+
+      const totalSales = filteredSales.reduce((a, s) => a + Number(s.sellingPrice || 0), 0);
+      const totalProfit = filteredSales.reduce((a, s) => a + Number(s.profit || 0), 0);
+      const inStock = window.state.stock.filter(p => p.status === 'In Stock');
+      const stockVal = inStock.reduce((a, p) => a + Number(p.buyPrice || 0), 0);
+      const unpaidSales = window.state.sales.filter(s => !s.returned && s.paymentStatus !== 'Returned' && Number(s.balanceDue || 0) > 0);
+      const totalDebts = unpaidSales.reduce((a, s) => a + Number(s.balanceDue || 0), 0);
+
+      document.getElementById('stat-sales-label').textContent = filterDate ? (filterDate === todayISO() ? "Today's Sales" : `Sales (${filterDate})`) : 'All-Time Sales';
+      document.getElementById('stat-profit-label').textContent = filterDate ? (filterDate === todayISO() ? "Today's Profit" : `Profit (${filterDate})`) : 'All-Time Profit';
+      document.getElementById('stat-sales').textContent = fmtTZS(totalSales);
+      document.getElementById('stat-sales-count').textContent = `${filteredSales.length} phone(s) sold`;
+      document.getElementById('stat-profit').textContent = isAdmin ? fmtTZS(totalProfit) : 'Admin Only';
+      document.getElementById('stat-profit-sub').textContent = isAdmin ? 'Selling − Buying Price' : 'Login as Admin to view';
+      document.getElementById('stat-stock-value').textContent = fmtTZS(stockVal);
+      document.getElementById('stat-stock-units').textContent = `${inStock.length} phone(s) available`;
+      document.getElementById('stat-debts').textContent = fmtTZS(totalDebts);
+      document.getElementById('stat-debts-count').textContent = `${unpaidSales.length} unpaid account(s)`;
+
+      const badge = document.getElementById('sidebar-debt-badge');
+      if (badge) {
+        if (unpaidSales.length > 0) { badge.textContent = unpaidSales.length; badge.classList.remove('hidden'); }
+        else { badge.classList.add('hidden'); }
+      }
+
+      // Staff performance
+      const perf = {};
+      filteredSales.forEach(s => {
+        const k = s.staff || 'Unknown';
+        if (!perf[k]) perf[k] = { units: 0, sales: 0, profit: 0 };
+        perf[k].units += 1;
+        perf[k].sales += Number(s.sellingPrice || 0);
+        perf[k].profit += Number(s.profit || 0);
+      });
+      const thProfit = document.getElementById('th-staff-profit');
+      if (thProfit) thProfit.classList.toggle('hidden', !isAdmin);
+      const tbody = document.getElementById('staff-performance-body');
+      const rows = Object.entries(perf);
+      tbody.innerHTML = rows.length ? rows.map(([name, d]) => `
+        <tr>
+          <td class="py-2.5 font-semibold text-white">${name}</td>
+          <td class="py-2.5 text-center text-slate-300">${d.units}</td>
+          <td class="py-2.5 text-right text-slate-200">${fmtTZS(d.sales)}</td>
+          ${isAdmin ? `<td class="py-2.5 text-right font-bold text-emerald-400">${fmtTZS(d.profit)}</td>` : ''}
+        </tr>
+      `).join('') : `<tr><td colspan="${isAdmin ? 4 : 3}" class="py-4 text-center text-slate-500">No sales recorded for this period.</td></tr>`;
+    }
+    document.getElementById('dashboard-date-filter').addEventListener('change', renderDashboard);
+
+    // ==================== STOCK MANAGEMENT ====================
+    function renderFlagsBadges(p) {
+      if (!window.isAppleBrand(p.brand)) {
+        return '<span class="text-slate-500 text-[10px]">N/A</span>';
+      }
+      const flags = [];
+      if (p.bm) flags.push('<span class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">BM</span>');
+      if (p.dm) flags.push('<span class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">DM</span>');
+      if (p.cm) flags.push('<span class="bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">CM</span>');
+      if (p.fid) flags.push('<span class="bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded text-[10px] font-bold">FID</span>');
+      return flags.length ? flags.join(' ') : '<span class="text-emerald-400 text-[10px] font-semibold">Clean</span>';
+    }
+    window.renderStockTable = () => {
+      const q = (document.getElementById('stock-search-input').value || '').toLowerCase();
+      const st = document.getElementById('stock-status-filter').value;
+      const list = window.state.stock.filter(p => {
+        const matchQ = `${p.brand} ${p.model} ${p.imei} ${p.storage} ${p.color}`.toLowerCase().includes(q);
+        const matchSt = st === 'all' || p.status === st;
+        return matchQ && matchSt;
+      });
+      const tbody = document.getElementById('stock-table-body');
+      tbody.innerHTML = list.length ? list.map(p => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-4 py-3">
+            <div class="font-bold text-white">${p.brand} ${p.model}</div>
+            <div class="text-[11px] text-slate-400">${p.storage || ''} ${p.color || ''} ${p.battery ? `• ${p.battery}% BH` : ''}</div>
+          </td>
+          <td class="px-4 py-3">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.condition === 'Boxed' ? 'bg-blue-500/20 text-blue-300' : 'bg-amber-500/20 text-amber-300'}">${p.condition || 'Used [DXB]'}</span>
+          </td>
+          <td class="px-4 py-3 font-mono text-emerald-300 font-semibold">${p.imei}</td>
+          <td class="px-4 py-3">${renderFlagsBadges(p)}</td>
+          <td class="px-4 py-3 text-right text-white font-semibold">${fmtTZS(p.sellPrice)}</td>
+          <td class="px-4 py-3 text-center">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === 'In Stock' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'}">${p.status}</span>
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">
+            ${p.status === 'In Stock' ? `<button onclick="selectPhoneForPos('${p.id}')" class="text-emerald-400 hover:underline font-semibold mr-2">Sell</button>` : ''}
+            <button onclick="deletePhone('${p.id}')" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-500">No phones found in inventory.</td></tr>`;
+    };
+
+    window.openAddPhoneModal = () => document.getElementById('add-phone-modal').classList.remove('hidden');
+    window.closeAddPhoneModal = () => document.getElementById('add-phone-modal').classList.add('hidden');
+    window.saveNewPhone = async () => {
+      try {
+        const brand = document.getElementById('add-brand').value.trim();
+        const model = document.getElementById('add-model').value.trim();
+        const imei = document.getElementById('add-imei').value.trim();
+        const condition = document.getElementById('add-condition').value || 'Boxed';
+        if (!brand || !model || !imei) {
+          return showToast('Brand, Model, and IMEI are required.', 'error');
+        }
+        if (window.state.stock.some(p => p.imei === imei)) {
+          return showToast('A phone with this IMEI already exists in stock!', 'error');
+        }
+        const newPhone = {
+          brand, model, imei, condition,
+          storage: document.getElementById('add-storage').value.trim(),
+          color: document.getElementById('add-color').value.trim(),
+          battery: Number(document.getElementById('add-battery').value || 0),
+          buyPrice: 0,
+          sellPrice: Number(document.getElementById('add-sell-price').value || 0),
+          bm: document.getElementById('add-flag-bm').checked,
+          dm: document.getElementById('add-flag-dm').checked,
+          cm: document.getElementById('add-flag-cm').checked,
+          fid: document.getElementById('add-flag-fid').checked,
+          notes: document.getElementById('add-notes').value.trim(),
+          status: 'In Stock',
+          addedAt: new Date().toISOString()
+        };
+        if (useCloud && user) {
+          await addDoc(colRef('stock'), newPhone);
+        } else {
+          window.state.stock.unshift({ id: 'p-' + Date.now(), ...newPhone });
+          renderAll();
+        }
+        saveLocalBackup();
+        closeAddPhoneModal();
+        showToast('Phone added to stock with IMEI ' + imei);
+        ['add-brand','add-model','add-imei','add-storage','add-color','add-battery','add-sell-price','add-notes'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('add-condition').value = 'Boxed';
+        ['add-flag-bm','add-flag-dm','add-flag-cm','add-flag-fid'].forEach(id => document.getElementById(id).checked = false);
+        onBrandChange();
+      } catch (err) {
+        console.error('Error saving phone:', err);
+        showToast('Safe-Guard: Could not save phone. Please try again.', 'error');
+      }
+    };
+
+    // ==================== MARK SALE AS RETURNED / FAILED ====================
+    window.markSaleReturned = async (saleId) => {
+      const s = window.state.sales.find(x => x.id === saleId);
+      if (!s || s.returned) return;
+      const nowStr = new Date().toLocaleString('en-GB');
+      if (useCloud && user) {
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sales', s.id), {
+          returned: true,
+          paymentStatus: 'Returned',
+          balanceDue: 0,
+          profit: 0,
+          returnedAt: nowStr
+        });
+        if (s.phoneId) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'stock', s.phoneId), { status: 'In Stock' });
+        }
+      } else {
+        s.returned = true;
+        s.paymentStatus = 'Returned';
+        s.balanceDue = 0;
+        s.profit = 0;
+        s.returnedAt = nowStr;
+        const phone = window.state.stock.find(p => p.id === s.phoneId);
+        if (phone) phone.status = 'In Stock';
+        renderAll();
+      }
+      showToast('Phone marked Returned/Failed. Debt cleared & restored to stock.');
+    };
+
+    // ==================== HISTORY (KUMBUKUMBU) ====================
+    window.renderHistoryTable = () => {
+      const isAdmin = window.isAdminUser();
+      const thProfit = document.getElementById('th-history-profit');
+      if (thProfit) thProfit.classList.toggle('hidden', !isAdmin);
+
+      const q = (document.getElementById('history-search-input').value || '').toLowerCase();
+      const dt = document.getElementById('history-date-filter').value;
+      const list = window.state.sales.filter(s => {
+        const matchQ = `${s.receiptNo} ${s.brand} ${s.model} ${s.imei} ${s.customerName} ${s.customerPhone} ${s.staff}`.toLowerCase().includes(q);
+        const matchDt = !dt || (s.date || '').startsWith(dt);
+        return matchQ && matchDt;
+      });
+      const tbody = document.getElementById('history-table-body');
+      tbody.innerHTML = list.length ? list.map(s => {
+        const isRet = !!s.returned || s.paymentStatus === 'Returned';
+        const hasDebt = !isRet && Number(s.balanceDue || 0) > 0;
+        const statusBadge = isRet
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400">Returned</span>'
+          : hasDebt
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400">Debt</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400">Paid</span>';
+
+        return `
+        <tr class="hover:bg-slate-800/40 ${isRet ? 'opacity-70' : ''}">
+          <td class="px-4 py-3">
+            <div class="font-bold text-white font-mono">${s.receiptNo}</div>
+            <div class="text-[11px] text-slate-400">${s.dateTime}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div class="font-semibold text-white">${s.brand} ${s.model}</div>
+            <div class="text-[11px] font-mono text-emerald-400">${s.imei}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div class="text-white">${s.customerName}</div>
+            <div class="text-[11px] text-slate-400">${s.customerPhone}</div>
+          </td>
+          <td class="px-4 py-3 text-slate-300">${s.staff}</td>
+          <td class="px-4 py-3 text-right font-bold text-white">${fmtTZS(s.sellingPrice)}</td>
+          ${isAdmin ? `<td class="px-4 py-3 text-right font-bold text-emerald-400">${fmtTZS(s.profit)}</td>` : ''}
+          <td class="px-4 py-3 text-center">${statusBadge}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+            ${!isRet && !hasDebt ? `<button onclick="viewReceiptById('${s.id}')" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2.5 py-1 rounded-lg text-[11px] font-bold"><i class="fa-solid fa-receipt mr-1"></i>View</button>` : ''}
+            ${hasDebt ? `<span class="text-[10px] text-rose-400 font-semibold mr-1"><i class="fa-solid fa-lock mr-0.5"></i>Paid Only</span>` : ''}
+            ${!isRet ? `<button onclick="markSaleReturned('${s.id}')" title="Mark Returned / Failed" class="bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 px-2 py-1 rounded-lg text-[11px] font-bold"><i class="fa-solid fa-rotate-left"></i></button>` : ''}
+          </td>
+        </tr>
+      `;
+      }).join('') : `<tr><td colspan="${isAdmin ? 8 : 7}" class="py-8 text-center text-slate-500">No sales records found.</td></tr>`;
+    };
+
+    // ==================== DEBTS (MADENI) ====================
+    window.renderDebtsTable = () => {
+      const isUnpaid = window.state.debtFilter === 'unpaid';
+      const btnU = document.getElementById('btn-debt-unpaid');
+      const btnS = document.getElementById('btn-debt-settled');
+      if (btnU && btnS) {
+        btnU.className = `px-3.5 py-1.5 rounded-xl text-xs font-bold ${isUnpaid ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-300'}`;
+        btnS.className = `px-3.5 py-1.5 rounded-xl text-xs font-bold ${!isUnpaid ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}`;
+      }
+      const list = window.state.sales.filter(s => {
+        if (s.returned || s.paymentStatus === 'Returned') return false;
+        const due = Number(s.balanceDue || 0);
+        return isUnpaid ? due > 0 : (due === 0 && (s.payments || []).length > 0);
+      });
+      const tbody = document.getElementById('debts-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = list.length ? list.map(s => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-4 py-3">
+            <div class="font-bold text-white">${s.customerName}</div>
+            <div class="text-[11px] text-slate-400">${s.customerPhone}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div class="font-semibold text-white">${s.brand} ${s.model}</div>
+            <div class="text-[11px] font-mono text-emerald-400">${s.imei}</div>
+          </td>
+          <td class="px-4 py-3 text-slate-300">
+            <div>${s.dateTime}</div>
+            <div class="text-[11px] text-slate-400">${s.staff}</div>
+          </td>
+          <td class="px-4 py-3 text-right text-white font-semibold">${fmtTZS(s.sellingPrice)}</td>
+          <td class="px-4 py-3 text-right text-emerald-400 font-semibold">${fmtTZS(s.amountPaid)}</td>
+          <td class="px-4 py-3 text-right text-rose-400 font-bold">${fmtTZS(s.balanceDue)}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+            ${isUnpaid ? `<button onclick="openDebtModal('${s.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold">Pay</button>` : `<button onclick="viewReceiptById('${s.id}')" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 px-2.5 py-1 rounded-lg text-[11px] font-bold">Receipt</button>`}
+            <button onclick="markSaleReturned('${s.id}')" title="Mark Returned / Failed" class="bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 px-2 py-1 rounded-lg text-[11px] font-bold"><i class="fa-solid fa-rotate-left"></i></button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-500">No ${isUnpaid ? 'unpaid debts' : 'settled debts'} found.</td></tr>`;
+    };
+
+    // ==================== POS HELPERS ====================
+    window.renderPosStockDropdown = () => {
+      const box = document.getElementById('pos-stock-results');
+      if (!box) return;
+      const q = (document.getElementById('pos-stock-search')?.value || '').toLowerCase().trim();
+      const inStock = window.state.stock.filter(p => p.status === 'In Stock');
+      const filtered = inStock.filter(p =>
+        `${p.brand} ${p.model} ${p.imei} ${p.storage || ''} ${p.color || ''} ${p.condition || ''}`.toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        box.innerHTML = '<div class="p-3 text-center text-xs text-slate-500">No available phones match your search.</div>';
+        return;
+      }
+      box.innerHTML = filtered.map(p => `
+        <button type="button" onclick="selectPhoneForPos('${p.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-800/80 flex items-center justify-between gap-2 transition">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white truncate">${p.brand} ${p.model} <span class="text-[10px] font-normal text-slate-400">${p.storage || ''} ${p.color || ''}</span></div>
+            <div class="text-[11px] font-mono text-emerald-400">${p.imei}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-bold text-white">${fmtTZS(p.sellPrice)}</div>
+            <div class="text-[10px] text-slate-400">${p.condition || 'Used [DXB]'}</div>
+          </div>
+        </button>
+      `).join('');
+    };
+
+    window.selectPhoneForPos = (phoneId) => {
+      const p = window.state.stock.find(x => x.id === phoneId);
+      if (!p) return;
+      window.state.selectedPosPhoneId = p.id;
+      document.getElementById('pos-sel-model').textContent = `${p.brand} ${p.model}`;
+      document.getElementById('pos-sel-imei').textContent = p.imei;
+      document.getElementById('pos-sel-specs').textContent = [p.storage, p.color, p.condition, p.battery ? `BH ${p.battery}%` : ''].filter(Boolean).join(' • ');
+      document.getElementById('pos-sel-cost').textContent = window.isAdminUser() ? fmtTZS(p.buyPrice || 0) : 'Hidden';
+      document.getElementById('pos-selected-phone-card').classList.remove('hidden');
+
+      const isApple = window.isAppleBrand(p.brand);
+      document.getElementById('pos-apple-flags-box').classList.toggle('hidden', !isApple);
+      document.getElementById('pos-flag-bm').checked = !!p.bm;
+      document.getElementById('pos-flag-dm').checked = !!p.dm;
+      document.getElementById('pos-flag-cm').checked = !!p.cm;
+      document.getElementById('pos-flag-fid').checked = !!p.fid;
+      document.getElementById('pos-condition-notes').value = p.notes || '';
+
+      if (Number(p.sellPrice) > 0) {
+        document.getElementById('pos-selling-price').value = p.sellPrice;
+      }
+      updatePosCalculations();
+      switchTab('pos');
+    };
+
+    window.clearPosSelection = () => {
+      window.state.selectedPosPhoneId = null;
+      const card = document.getElementById('pos-selected-phone-card');
+      if (card) card.classList.add('hidden');
+      updatePosCalculations();
+    };
+
+    window.setPaymentMode = (mode) => {
+      window.state.paymentMode = mode;
+      const isDebt = mode === 'debt';
+      document.getElementById('pos-partial-wrap')?.classList.toggle('hidden', !isDebt);
+      const btnFull = document.getElementById('btn-pay-full');
+      const btnDebt = document.getElementById('btn-pay-debt');
+      if (btnFull) btnFull.className = `py-2 rounded-xl text-xs font-bold border transition ${!isDebt ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'}`;
+      if (btnDebt) btnDebt.className = `py-2 rounded-xl text-xs font-bold border transition ${isDebt ? 'border-rose-500 bg-rose-600 text-white' : 'border-slate-700 bg-slate-800 text-slate-300'}`;
+      updatePosCalculations();
+    };
+
+    window.updatePosCalculations = () => {
+      const p = window.state.stock.find(x => x.id === window.state.selectedPosPhoneId);
+      const buyCost = Number(p?.buyPrice || 0);
+      const sell = Number(document.getElementById('pos-selling-price')?.value || 0);
+      const paid = window.state.paymentMode === 'full' ? sell : Number(document.getElementById('pos-amount-paid')?.value || 0);
+      const balance = Math.max(0, sell - paid);
+      const profit = sell - buyCost;
+      const isAdmin = window.isAdminUser();
+
+      const elCost = document.getElementById('pos-calc-cost');
+      const elSell = document.getElementById('pos-calc-sell');
+      const elProfit = document.getElementById('pos-calc-profit');
+      const elBalance = document.getElementById('pos-calc-balance');
+      if (elCost) elCost.textContent = isAdmin ? fmtTZS(buyCost) : 'Hidden';
+      if (elSell) elSell.textContent = fmtTZS(sell);
+      if (elProfit) elProfit.textContent = isAdmin ? fmtTZS(profit) : 'Admin Only';
+      if (elBalance) elBalance.textContent = fmtTZS(balance);
+    };
+
+    window.deletePhone = async (phoneId) => {
+      try {
+        if (useCloud && user) {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'stock', phoneId));
+        } else {
+          window.state.stock = window.state.stock.filter(p => p.id !== phoneId);
+          renderAll();
+        }
+        saveLocalBackup();
+        showToast('Phone removed from stock.');
+      } catch (err) {
+        console.error('Error deleting phone:', err);
+        showToast('Could not delete phone.', 'error');
+      }
+    };
+
+    window.openDebtModal = (saleId) => {
+      const s = window.state.sales.find(x => x.id === saleId);
+      if (!s) return;
+      window.state.activeDebtSaleId = s.id;
+      document.getElementById('debt-modal-info').innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-400">Customer:</span><strong class="text-white">${s.customerName}</strong></div>
+        <div class="flex justify-between"><span class="text-slate-400">Phone:</span><span class="text-slate-200">${s.brand} ${s.model}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Remaining Debt:</span><strong class="text-rose-400">${fmtTZS(s.balanceDue)}</strong></div>
+      `;
+      document.getElementById('debt-pay-amount').value = s.balanceDue;
+      document.getElementById('debt-pay-modal').classList.remove('hidden');
+    };
+
+    window.closeDebtModal = () => {
+      window.state.activeDebtSaleId = null;
+      document.getElementById('debt-pay-modal').classList.add('hidden');
+    };
+
+    window.submitDebtPayment = async () => {
+      try {
+        const s = window.state.sales.find(x => x.id === window.state.activeDebtSaleId);
+        if (!s) return;
+        const pay = Number(document.getElementById('debt-pay-amount').value || 0);
+        if (pay <= 0) return showToast('Enter a valid payment amount.', 'error');
+        const newPaid = Number(s.amountPaid || 0) + pay;
+        const newBalance = Math.max(0, Number(s.sellingPrice || 0) - newPaid);
+        const nowStr = new Date().toLocaleString('en-GB');
+        const payments = Array.isArray(s.payments) ? [...s.payments, { amount: pay, dateTime: nowStr }] : [{ amount: pay, dateTime: nowStr }];
+
+        if (useCloud && user) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sales', s.id), {
+            amountPaid: newPaid,
+            balanceDue: newBalance,
+            paymentStatus: newBalance === 0 ? 'Paid' : 'Debt',
+            payments
+          });
+        } else {
+          s.amountPaid = newPaid;
+          s.balanceDue = newBalance;
+          s.paymentStatus = newBalance === 0 ? 'Paid' : 'Debt';
+          s.payments = payments;
+          renderAll();
+        }
+        saveLocalBackup();
+        closeDebtModal();
+        showToast(newBalance === 0 ? 'Debt cleared! Receipt is now unlocked.' : 'Partial payment recorded.');
+      } catch (err) {
+        console.error('Error recording debt payment:', err);
+        showToast('Could not record payment.', 'error');
+      }
+    };
+
+    window.completeSale = async () => {
+      try {
+        const p = window.state.stock.find(x => x.id === window.state.selectedPosPhoneId);
+        if (!p) return showToast('Please select a phone from stock first.', 'error');
+        const customerName = document.getElementById('pos-customer-name').value.trim();
+        const customerPhone = document.getElementById('pos-customer-phone').value.trim();
+        const staff = document.getElementById('pos-staff-select').value;
+        const sellingPrice = Number(document.getElementById('pos-selling-price').value || 0);
+        if (!customerName || !customerPhone || sellingPrice <= 0) {
+          return showToast('Enter customer name, phone, and valid selling price.', 'error');
+        }
+        const amountPaid = window.state.paymentMode === 'full' ? sellingPrice : Number(document.getElementById('pos-amount-paid').value || 0);
+        const balanceDue = Math.max(0, sellingPrice - amountPaid);
+        const now = new Date();
+        const saleObj = {
+          receiptNo: 'TWM-' + Math.floor(100000 + Math.random() * 900000),
+          date: todayISO(),
+          dateTime: now.toLocaleString('en-GB'),
+          createdAt: now.toISOString(),
+          phoneId: p.id,
+          brand: p.brand,
+          model: p.model,
+          imei: p.imei,
+          storage: p.storage || '',
+          color: p.color || '',
+          battery: p.battery || 0,
+          bm: document.getElementById('pos-flag-bm').checked,
+          dm: document.getElementById('pos-flag-dm').checked,
+          cm: document.getElementById('pos-flag-cm').checked,
+          fid: document.getElementById('pos-flag-fid').checked,
+          notes: document.getElementById('pos-condition-notes').value.trim(),
+          customerName,
+          customerPhone,
+          staff,
+          buyPrice: Number(p.buyPrice || 0),
+          sellingPrice,
+          profit: sellingPrice - Number(p.buyPrice || 0),
+          amountPaid,
+          balanceDue,
+          paymentStatus: balanceDue === 0 ? 'Paid' : 'Debt',
+          payments: amountPaid > 0 ? [{ amount: amountPaid, dateTime: now.toLocaleString('en-GB') }] : []
+        };
+
+        if (useCloud && user) {
+          const ref = await addDoc(colRef('sales'), saleObj);
+          saleObj.id = ref.id;
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'stock', p.id), { status: 'Sold' });
+        } else {
+          saleObj.id = 's-' + Date.now();
+          window.state.sales.unshift(saleObj);
+          p.status = 'Sold';
+          renderAll();
+        }
+        saveLocalBackup();
+
+        clearPosSelection();
+        document.getElementById('pos-customer-name').value = '';
+        document.getElementById('pos-customer-phone').value = '';
+        document.getElementById('pos-selling-price').value = '';
+        document.getElementById('pos-amount-paid').value = '';
+        setPaymentMode('full');
+        if (balanceDue === 0) {
+          showToast('Sale completed! Generating receipt...');
+          openReceiptModal(saleObj);
+        } else {
+          showToast('Sale saved as Debt (Deni). Receipt will unlock once fully paid.', 'info');
+        }
+      } catch (err) {
+        console.error('Error completing sale:', err);
+        showToast('Safe-Guard: Sale could not be completed. Data preserved.', 'error');
+      }
+    };
+    // ==================== SELF-DEFENSE & LOCAL BACKUP ====================
+    const LOCAL_BACKUP_KEY = 'tech_world_mobiles_kumbukumbu_v1';
+    function saveLocalBackup() {
+      try {
+        const snapshot = {
+          stock: window.state.stock,
+          sales: window.state.sales,
+          staff: window.state.staff,
+          settings: window.state.settings,
+          savedAt: new Date().toISOString()
+        };
+        localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(snapshot));
+      } catch (err) {
+        console.warn('Local backup storage full or unavailable:', err);
+      }
+    }
+    function loadLocalBackup() {
+      try {
+        const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.stock) && data.stock.length) window.state.stock = data.stock;
+        if (Array.isArray(data.sales) && data.sales.length) window.state.sales = data.sales;
+        if (Array.isArray(data.staff) && data.staff.length) window.state.staff = data.staff;
+        if (data.settings) window.state.settings = { ...window.state.settings, ...data.settings };
+      } catch (err) {
+        console.warn('Could not restore local backup:', err);
+      }
+    }
+    window.addEventListener('error', (e) => {
+      console.error('System Self-Defense caught error:', e.message);
+      if (typeof showToast === 'function') showToast('System Safe-Guard: Protected from unexpected error.', 'info');
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('System Self-Defense caught promise rejection:', e.reason);
+      if (typeof showToast === 'function') showToast('System Safe-Guard: Network/Save issue caught safely.', 'info');
+    });
+
+    window.viewReceiptById = (saleId) => {
+      const s = window.state.sales.find(x => x.id === saleId);
+      if (!s) return showToast('Sale record not found.', 'error');
+      if (Number(s.balanceDue || 0) > 0) {
+        return showToast('Debt must be fully paid before printing the receipt.', 'error');
+      }
+      openReceiptModal(s);
+    };
+    window.openReceiptModal = (s) => {
+      if (Number(s.balanceDue || 0) > 0) {
+        return showToast('Debt must be fully paid before printing the receipt.', 'error');
+      }
+      window.state.activeReceiptSale = s;
+      const st = window.state.settings;
+      const html = `
+        <div class="text-center border-b-2 border-dashed border-slate-300 pb-3 mb-3">
+          <h2 class="text-xl font-extrabold tracking-tight text-slate-900">${st.shopName}</h2>
+          <p class="text-xs text-slate-600">${st.address}</p>
+          <p class="text-xs text-slate-600">Tel: ${st.phone}</p>
+        </div>
+        <div class="text-xs space-y-1 border-b border-dashed border-slate-300 pb-3 mb-3">
+          <div class="flex justify-between"><span class="text-slate-500">Receipt No:</span><strong class="font-mono">${s.receiptNo}</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Date & Time:</span><span>${s.dateTime}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Sold By:</span><strong>${s.staff}</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Customer:</span><strong>${s.customerName}</strong></div>
+          <div class="flex justify-between"><span class="text-slate-500">Phone:</span><span>${s.customerPhone}</span></div>
+        </div>
+        <div class="text-xs space-y-1.5 border-b border-dashed border-slate-300 pb-3 mb-3">
+          <div class="font-bold text-sm text-slate-900">${s.brand} ${s.model}</div>
+          <div class="text-slate-600">Specs: ${s.storage || '-'} / ${s.color || '-'} ${s.battery ? `/ BH: ${s.battery}%` : ''}</div>
+          <div class="font-mono bg-slate-100 p-1.5 rounded text-center font-bold">IMEI: ${s.imei}</div>
+          <div class="grid grid-cols-4 gap-1 pt-1 text-[10px] text-center">
+            <div class="p-1 rounded ${s.bm ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-100 text-slate-500'}">BM: ${s.bm ? 'YES' : 'NO'}</div>
+            <div class="p-1 rounded ${s.dm ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-100 text-slate-500'}">DM: ${s.dm ? 'YES' : 'NO'}</div>
+            <div class="p-1 rounded ${s.cm ? 'bg-amber-100 text-amber-800 font-bold' : 'bg-slate-100 text-slate-500'}">CM: ${s.cm ? 'YES' : 'NO'}</div>
+            <div class="p-1 rounded ${s.fid ? 'bg-rose-100 text-rose-800 font-bold' : 'bg-slate-100 text-slate-500'}">FID: ${s.fid ? 'YES' : 'NO'}</div>
+          </div>
+          ${s.notes ? `<div class="text-[11px] text-slate-600 pt-1"><strong>Notes:</strong> ${s.notes}</div>` : ''}
+        </div>
+        <div class="text-xs space-y-1 mb-4">
+          <div class="flex justify-between text-sm font-extrabold"><span>Total Price:</span><span>${fmtTZS(s.sellingPrice)}</span></div>
+          <div class="flex justify-between"><span>Amount Paid:</span><span class="font-semibold text-emerald-700">${fmtTZS(s.amountPaid)}</span></div>
+          <div class="flex justify-between"><span>Balance Due:</span><span class="font-bold ${s.balanceDue > 0 ? 'text-rose-600' : 'text-slate-600'}">${fmtTZS(s.balanceDue)}</span></div>
+        </div>
+        <p class="text-[10px] text-center text-slate-500 border-t border-slate-200 pt-3">${st.footer}</p>
+      `;
+      document.getElementById('printable-receipt').innerHTML = html;
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    };
+    window.closeReceiptModal = () => document.getElementById('receipt-modal').classList.add('hidden');
+    window.downloadReceiptPNG = async () => {
+      const el = document.getElementById('printable-receipt');
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff' });
+      const link = document.createElement('a');
+      link.download = `${window.state.activeReceiptSale?.receiptNo || 'receipt'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Receipt downloaded as PNG!');
+    };
+
+    // ==================== SETTINGS & STAFF ====================
+    function loadSettingsForm() {
+      document.getElementById('set-shop-name').value = window.state.settings.shopName || '';
+      document.getElementById('set-shop-phone').value = window.state.settings.phone || '';
+      document.getElementById('set-shop-address').value = window.state.settings.address || '';
+      document.getElementById('set-shop-footer').value = window.state.settings.footer || '';
+      const cfgBox = document.getElementById('set-cloud-config');
+      if (cfgBox) {
+        try { cfgBox.value = localStorage.getItem(CLOUD_CFG_STORAGE_KEY) || ''; } catch (e) {}
+      }
+      const badge = document.getElementById('settings-sync-badge');
+      if (badge) {
+        badge.textContent = useCloud ? 'Live Cloud Synced' : 'Local Only';
+        badge.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full ${useCloud ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`;
+      }
+    }
+
+    window.saveCustomCloudConfig = () => {
+      try {
+        const raw = (document.getElementById('set-cloud-config').value || '').trim();
+        if (!raw) return showToast('Please paste your cloud config JSON first.', 'error');
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.projectId) {
+          return showToast('Config must include apiKey and projectId.', 'error');
+        }
+        localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify(parsed));
+        showToast('Cloud config saved! Reconnecting...');
+        setTimeout(() => location.reload(), 600);
+      } catch (err) {
+        showToast('Invalid JSON config. Please copy the exact object.', 'error');
+      }
+    };
+
+    window.clearCustomCloudConfig = () => {
+      try { localStorage.removeItem(CLOUD_CFG_STORAGE_KEY); } catch (e) {}
+      showToast('Cloud config cleared. Reloading in local mode...');
+      setTimeout(() => location.reload(), 600);
+    };
+    window.changeCurrentPassword = async () => {
+      const oldPwd = document.getElementById('set-old-password').value;
+      const newPwd = document.getElementById('set-new-password').value;
+      const activeObj = window.state.activeUserObj || window.state.staff.find(s => s.name === window.state.activeUser);
+      if (!activeObj) return showToast('No active user found.', 'error');
+      if (oldPwd !== activeObj.password) return showToast('Current password is incorrect.', 'error');
+      if (newPwd.length < 4) return showToast('New password must be at least 4 characters.', 'error');
+      activeObj.password = newPwd;
+      if (activeObj.username === 'admin') window.state.settings.passwordChanged = true;
+      await saveConfigCloud();
+      updateLoginHint();
+      document.getElementById('set-old-password').value = '';
+      document.getElementById('set-new-password').value = '';
+      showToast('Password updated successfully!');
+    };
+    window.addStaffMember = async () => {
+      const name = document.getElementById('new-staff-name').value.trim();
+      const username = document.getElementById('new-staff-username').value.trim().toLowerCase().replace(/\s+/g, '');
+      const password = document.getElementById('new-staff-password').value;
+      const role = document.getElementById('new-staff-role').value;
+      if (!name || !username || password.length < 4) {
+        return showToast('Enter name, username, and password (min 4 chars).', 'error');
+      }
+      if (window.state.staff.some(s => s.username.toLowerCase() === username)) {
+        return showToast('That username is already taken.', 'error');
+      }
+      window.state.staff.push({ name, username, password, role });
+      document.getElementById('new-staff-name').value = '';
+      document.getElementById('new-staff-username').value = '';
+      document.getElementById('new-staff-password').value = '';
+      renderStaffSelectors();
+      await saveConfigCloud();
+      showToast(`Added ${role}: ${name} (@${username})`);
+    };
+    window.removeStaff = async (idx) => {
+      window.state.staff.splice(idx, 1);
+      renderStaffSelectors();
+      await saveConfigCloud();
+      showToast('Staff account removed.');
+    };
+
+    // ==================== BACKUP EXPORTS ====================
+    window.exportBackupJSON = () => {
+      const blob = new Blob([JSON.stringify(window.state, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `TechWorldMobiles_Kumbukumbu_${todayISO()}.json`;
+      link.click();
+      showToast('JSON Backup downloaded!');
+    };
+    window.exportBackupCSV = () => {
+      const headers = ['ReceiptNo','Date','Model','IMEI','Customer','Phone','Staff','BuyPrice','SellPrice','Profit','Paid','Balance','BM','DM','CM','FID'];
+      const rows = window.state.sales.map(s => [
+        s.receiptNo, s.dateTime, `${s.brand} ${s.model}`, s.imei, s.customerName, s.customerPhone,
+        s.staff, s.buyPrice, s.sellingPrice, s.profit, s.amountPaid, s.balanceDue,
+        s.bm?'YES':'NO', s.dm?'YES':'NO', s.cm?'YES':'NO', s.fid?'YES':'NO'
+      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      link.download = `TechWorldMobiles_Sales_${todayISO()}.csv`;
+      link.click();
+      showToast('CSV Sales Report downloaded!');
+    };
+
+    function renderAll() {
+      renderStaffSelectors();
+      loadSettingsForm();
+      renderDashboard();
+      renderStockTable();
+      renderPosStockDropdown();
+      renderHistoryTable();
+      renderDebtsTable();
+    }
+
+    // ==================== TOAST & HELPERS ====================
+    window.showToast = (msg, type = 'success') => {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const colors = type === 'error' ? 'bg-rose-600 border-rose-500' : type === 'info' ? 'bg-blue-600 border-blue-500' : 'bg-emerald-600 border-emerald-500';
+      el.className = `${colors} text-white px-4 py-2.5 rounded-xl shadow-lg border text-xs font-semibold pointer-events-auto`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3500);
+    };
+
+    window.togglePasswordVisibility = (inputId, iconId) => {
+      const inp = document.getElementById(inputId);
+      const ico = document.getElementById(iconId);
+      if (!inp) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      if (ico) ico.className = isPwd ? 'fa-solid fa-eye-slash text-sm' : 'fa-solid fa-eye text-sm';
+    };
+
+    function colRef(name) {
+      return collection(db, 'artifacts', appId, 'public', 'data', name);
+    }
+
+    async function saveConfigCloud() {
+      if (useCloud && user) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'main'), {
+            settings: window.state.settings,
+            staff: window.state.staff
+          });
+        } catch (err) {
+          console.error('Failed to save config:', err);
+        }
+      }
+    }
+
+    async function initCloud() {
+      const syncStatus = document.getElementById('sync-status');
+      const syncDot = document.getElementById('sync-dot');
+      try {
+        let cfg = null;
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          cfg = JSON.parse(__firebase_config);
+        } else {
+          const savedCfg = localStorage.getItem(CLOUD_CFG_STORAGE_KEY);
+          if (savedCfg) cfg = JSON.parse(savedCfg);
+        }
+
+        if (cfg && cfg.apiKey && cfg.projectId) {
+          const app = initializeApp(cfg);
+          auth = getAuth(app);
+          db = getFirestore(app);
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          user = auth.currentUser;
+          useCloud = true;
+          if (syncStatus) syncStatus.textContent = 'Cloud Synced';
+          if (syncDot) syncDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+
+          onSnapshot(colRef('stock'), (snap) => {
+            window.state.stock = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            saveLocalBackup();
+            renderAll();
+          }, (err) => {
+            console.error('Stock sync error:', err);
+            showToast('Stock sync interrupted. Check internet connection.', 'error');
+          });
+
+          onSnapshot(colRef('sales'), (snap) => {
+            window.state.sales = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            saveLocalBackup();
+            renderAll();
+          }, (err) => {
+            console.error('Sales sync error:', err);
+            showToast('Sales sync interrupted. Check internet connection.', 'error');
+          });
+
+          onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'main'), (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data.settings) window.state.settings = { ...window.state.settings, ...data.settings };
+              if (Array.isArray(data.staff) && data.staff.length) window.state.staff = data.staff;
+              saveLocalBackup();
+              updateLoginHint();
+              renderAll();
+            }
+          }, (err) => {
+            console.error('Config sync error:', err);
+          });
+          return;
+        }
+      } catch (err) {
+        console.warn('Cloud sync unavailable, using local session:', err);
+      }
+      useCloud = false;
+      if (syncStatus) syncStatus.textContent = 'Local Mode';
+      if (syncDot) syncDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      updateLoginHint();
+      renderAll();
+    }
+
+    // Boot
+    loadLocalBackup();
+    document.getElementById('dashboard-date-filter').value = todayISO();
+    switchTab('dashboard');
+    initCloud();
+  </script>
+</body>
+</html>
